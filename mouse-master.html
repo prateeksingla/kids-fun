@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Critter Catch — Mouse Master</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0B1026;
+    --panel:#141B36;
+    --panel-2:#1C264A;
+    --star:#FFD166;
+    --single:#4EE2D6;
+    --double:#FF6EC7;
+    --right:#FF8552;
+    --good:#7CF29C;
+    --bad:#FF5D73;
+    --paper:#F4F1FF;
+    --shadow: 0 10px 0 rgba(0,0,0,0.25);
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background:var(--ink);
+    font-family:'Nunito',sans-serif;
+    color:var(--paper);
+    overflow:hidden;
+    -webkit-user-select:none; user-select:none;
+  }
+  h1,h2,h3,.display{ font-family:'Fredoka',sans-serif; }
+
+  #starfield{
+    position:fixed; inset:0; z-index:0; pointer-events:none;
+  }
+  .star{
+    position:absolute; width:2px; height:2px; background:var(--star);
+    border-radius:50%; opacity:.7;
+    animation: twinkle 2.4s ease-in-out infinite;
+  }
+  @keyframes twinkle{ 0%,100%{opacity:.15;} 50%{opacity:.9;} }
+
+  #app{
+    position:relative; z-index:1;
+    width:100vw; height:100vh;
+    display:flex; flex-direction:column;
+  }
+
+  /* ---------- HUD ---------- */
+  #hud{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 18px;
+    background:linear-gradient(180deg, var(--panel), rgba(20,27,54,0));
+    z-index:5;
+    gap:12px; flex-wrap:wrap;
+  }
+  .hud-group{ display:flex; align-items:center; gap:14px; }
+  .hud-chip{
+    background:var(--panel-2);
+    border-radius:14px;
+    padding:6px 14px;
+    display:flex; align-items:center; gap:8px;
+    font-weight:800; font-size:15px;
+    box-shadow:0 4px 0 rgba(0,0,0,.25);
+  }
+  #lives{ display:flex; gap:3px; font-size:18px; }
+  #levelBarWrap{
+    flex:1; min-width:120px; max-width:260px;
+    height:14px; background:var(--panel-2); border-radius:10px;
+    overflow:hidden; box-shadow:0 4px 0 rgba(0,0,0,.25);
+    position:relative;
+  }
+  #levelBar{
+    height:100%; width:0%;
+    background:linear-gradient(90deg, var(--single), var(--double));
+    transition:width .25s ease;
+  }
+  #legend{ display:flex; gap:10px; }
+  .legend-item{
+    display:flex; align-items:center; gap:6px;
+    font-size:12px; font-weight:700; opacity:.85;
+    background:var(--panel-2); padding:5px 10px; border-radius:10px;
+  }
+  .legend-dot{ width:12px; height:12px; border-radius:50%; }
+
+  /* ---------- Play area ---------- */
+  #playArea{
+    position:relative;
+    flex:1;
+    margin:0 14px 14px 14px;
+    border-radius:20px;
+    background:radial-gradient(ellipse at 50% 0%, #1a2350 0%, #0d1230 70%);
+    box-shadow:inset 0 0 0 2px rgba(255,255,255,0.05), 0 10px 0 rgba(0,0,0,.3);
+    overflow:hidden;
+  }
+
+  .critter{
+    position:absolute;
+    border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+    font-size:28px;
+    animation: pop-in .22s cubic-bezier(.34,1.56,.64,1);
+    box-shadow:0 6px 0 rgba(0,0,0,.3), 0 0 0 4px rgba(255,255,255,0.08) inset;
+    transform-origin:center;
+  }
+  .critter.single{ background:radial-gradient(circle at 35% 30%, #8ffff5, var(--single)); }
+  .critter.double{ background:radial-gradient(circle at 35% 30%, #ffc2ea, var(--double)); }
+  .critter.right{  background:radial-gradient(circle at 35% 30%, #ffcaa8, var(--right)); }
+  .critter .badge{
+    position:absolute; top:-8px; right:-8px;
+    background:var(--ink); border-radius:8px;
+    font-size:10px; font-weight:800; padding:2px 5px;
+    font-family:'Fredoka',sans-serif;
+    box-shadow:0 2px 0 rgba(0,0,0,.4);
+  }
+  .critter .fuse{
+    position:absolute; left:8%; bottom:-10px; width:84%; height:5px;
+    background:rgba(255,255,255,.2); border-radius:4px; overflow:hidden;
+  }
+  .critter .fuse-fill{
+    height:100%; width:100%; background:#fff; transform-origin:left;
+  }
+  @keyframes pop-in{ from{ transform:scale(0.2); opacity:0; } to{ transform:scale(1); opacity:1; } }
+  @keyframes pop-out{ to{ transform:scale(0); opacity:0; } }
+  @keyframes shake-die{ 0%,100%{transform:translateX(0) scale(1);} 30%{transform:translateX(-6px) scale(.95);} 60%{transform:translateX(6px) scale(.95);} }
+
+  .particle{
+    position:absolute; width:8px; height:8px; border-radius:50%;
+    pointer-events:none;
+  }
+
+  .floatScore{
+    position:absolute; font-family:'Fredoka',sans-serif; font-weight:700;
+    font-size:20px; pointer-events:none;
+    animation: floatUp .7s ease-out forwards;
+  }
+  @keyframes floatUp{ from{ transform:translateY(0); opacity:1;} to{ transform:translateY(-46px); opacity:0;} }
+
+  /* ---------- Overlays ---------- */
+  .overlay{
+    position:absolute; inset:0; z-index:20;
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(10,13,30,0.82);
+    backdrop-filter:blur(2px);
+  }
+  .hidden{ display:none !important; }
+  .card{
+    background:var(--panel);
+    border-radius:24px;
+    padding:32px 36px;
+    max-width:460px; width:88%;
+    text-align:center;
+    box-shadow:0 14px 0 rgba(0,0,0,.35);
+    border:2px solid rgba(255,255,255,0.06);
+  }
+  .card h1{ font-size:32px; margin:0 0 4px; color:var(--star); }
+  .card h2{ font-size:22px; margin:0 0 10px; }
+  .card p{ line-height:1.5; opacity:.9; margin:8px 0 18px; }
+  .btn{
+    font-family:'Fredoka',sans-serif;
+    background:var(--good);
+    color:#0b3d1f;
+    border:none; border-radius:14px;
+    font-size:18px; font-weight:700;
+    padding:12px 28px; cursor:pointer;
+    box-shadow:0 6px 0 #3a9a5c;
+    transition:transform .08s;
+  }
+  .btn:active{ transform:translateY(4px); box-shadow:0 2px 0 #3a9a5c; }
+  .btn.secondary{
+    background:var(--panel-2); color:var(--paper);
+    box-shadow:0 6px 0 rgba(0,0,0,.4); margin-left:8px;
+  }
+  .howto{
+    display:flex; flex-direction:column; gap:10px;
+    text-align:left; background:var(--panel-2);
+    border-radius:14px; padding:14px 16px; margin-bottom:18px;
+  }
+  .howto-row{ display:flex; align-items:center; gap:10px; font-weight:700; font-size:14px; }
+  .howto-dot{ width:22px; height:22px; border-radius:50%; flex:0 0 auto; }
+  .stat-row{ display:flex; justify-content:space-between; font-size:15px; padding:5px 0; border-bottom:1px dashed rgba(255,255,255,.12); }
+  .stat-row span:last-child{ font-weight:800; color:var(--star); }
+  #levelUpCard .ring{
+    width:70px; height:70px; border-radius:50%; margin:0 auto 14px;
+    display:flex; align-items:center; justify-content:center; font-size:34px;
+  }
+</style>
+</head>
+<body>
+
+<div id="starfield"></div>
+
+<div id="app">
+
+  <div id="hud">
+    <div class="hud-group">
+      <div class="hud-chip">⭐ <span id="scoreVal">0</span></div>
+      <div class="hud-chip">🏆 <span id="bestVal">0</span></div>
+      <div class="hud-chip" id="lives">❤️❤️❤️</div>
+    </div>
+    <div id="levelBarWrap"><div id="levelBar"></div></div>
+    <div class="hud-group">
+      <div class="hud-chip">Lv <span id="levelVal">1</span></div>
+      <div id="legend"></div>
+    </div>
+  </div>
+
+  <div id="playArea"></div>
+
+  <!-- START -->
+  <div class="overlay" id="startOverlay">
+    <div class="card">
+      <h1>🛸 Critter Catch</h1>
+      <h2>Mouse Master Training</h2>
+      <p>Zippy little space critters pop up all over the sky. Catch them fast to train your mouse speed and control!</p>
+      <div class="howto">
+        <div class="howto-row"><div class="howto-dot" style="background:var(--single)"></div> Teal critter → <b>one quick click</b></div>
+        <div class="howto-row"><div class="howto-dot" style="background:var(--double)"></div> Pink critter → <b>double-click</b> fast</div>
+        <div class="howto-row"><div class="howto-dot" style="background:var(--right)"></div> Orange critter → <b>right-click</b></div>
+      </div>
+      <button class="btn" id="startBtn">Start Playing ▶</button>
+    </div>
+  </div>
+
+  <!-- LEVEL UP -->
+  <div class="overlay hidden" id="levelUpOverlay">
+    <div class="card" id="levelUpCard">
+      <div class="ring" id="levelUpRing">🎉</div>
+      <h2 id="levelUpTitle">Level Up!</h2>
+      <p id="levelUpText"></p>
+      <button class="btn" id="levelUpBtn">Let's go!</button>
+    </div>
+  </div>
+
+  <!-- GAME OVER -->
+  <div class="overlay hidden" id="gameOverOverlay">
+    <div class="card">
+      <h1>🌙 Game Over</h1>
+      <div class="stat-row"><span>Final Score</span><span id="goScore">0</span></div>
+      <div class="stat-row"><span>Level Reached</span><span id="goLevel">1</span></div>
+      <div class="stat-row"><span>Avg. Reaction Time</span><span id="goReact">0 ms</span></div>
+      <div class="stat-row"><span>Accuracy</span><span id="goAcc">0%</span></div>
+      <p id="goMessage" style="margin-top:14px;"></p>
+      <button class="btn" id="retryBtn">Play Again 🔁</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- Starfield ---------------- */
+  const starfield = document.getElementById('starfield');
+  for(let i=0;i<70;i++){
+    const s = document.createElement('div');
+    s.className='star';
+    s.style.left = Math.random()*100+'%';
+    s.style.top = Math.random()*100+'%';
+    s.style.animationDelay = (Math.random()*2.4)+'s';
+    s.style.width = s.style.height = (Math.random()*2+1)+'px';
+    starfield.appendChild(s);
+  }
+
+  /* ---------------- Audio ---------------- */
+  let audioCtx = null;
+  function initAudio(){
+    if(!audioCtx){
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    } else if (audioCtx.state === 'suspended'){
+      audioCtx.resume();
+    }
+  }
+  function tone(freq, dur=0.12, type='sine', delay=0, vol=0.16){
+    if(!audioCtx) return;
+    const t0 = audioCtx.currentTime + delay;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0, t0);
+    gain.gain.linearRampToValueAtTime(vol, t0+0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0+dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t0); osc.stop(t0+dur+0.03);
+  }
+  const SND = {
+    single: ()=> tone(660,0.10,'triangle'),
+    double: ()=> { tone(700,0.08,'triangle'); tone(920,0.10,'triangle',0.08); },
+    right:  ()=> { tone(480,0.07,'square'); tone(720,0.08,'square',0.06); tone(980,0.10,'square',0.12); },
+    miss:   ()=> tone(170,0.22,'sawtooth',0,0.12),
+    wrong:  ()=> tone(130,0.16,'sawtooth',0,0.14),
+    levelUp:()=> { [523,659,784,1046].forEach((f,i)=>tone(f,0.16,'triangle',i*0.09,0.15)); },
+    gameOver:()=> { [392,330,261].forEach((f,i)=>tone(f,0.3,'sine',i*0.18,0.15)); },
+    start:  ()=> { [392,523,659].forEach((f,i)=>tone(f,0.12,'triangle',i*0.07,0.14)); }
+  };
+
+  /* ---------------- Level config ---------------- */
+  const CRITTER_EMOJI = { single:['👾','🐙','🐸'], double:['👻','🦑','🐌'], right:['🦀','🕷️','👽'] };
+
+  function levelConfig(level){
+    if(level <= 5){
+      const base = [
+        { types:['single'], lifetime:2300, spawnGap:950, size:74, goal:100, maxConcurrent:1 },
+        { types:['single','double'], lifetime:2100, spawnGap:880, size:68, goal:240, maxConcurrent:1 },
+        { types:['single','double','right'], lifetime:1950, spawnGap:820, size:62, goal:420, maxConcurrent:1 },
+        { types:['single','double','right'], lifetime:1650, spawnGap:680, size:54, goal:650, maxConcurrent:2 },
+        { types:['single','double','right'], lifetime:1400, spawnGap:560, size:48, goal:950, maxConcurrent:2 },
+      ];
+      return base[level-1];
+    }
+    const extra = level - 5;
+    return {
+      types:['single','double','right'],
+      lifetime: Math.max(850, 1400 - extra*70),
+      spawnGap: Math.max(360, 560 - extra*35),
+      size: Math.max(36, 48 - extra*1.6),
+      goal: 950 + extra*350,
+      maxConcurrent: Math.min(4, 2 + Math.floor(extra/2))
+    };
+  }
+
+  const LEVEL_INTRO = {
+    1: {ring:'🟢', title:'Warm Up!', text:'Teal critters need one quick click. Catch as many as you can!'},
+    2: {ring:'💗', title:'Double Trouble!', text:'Pink critters showed up — click them TWICE, fast, to catch them!'},
+    3: {ring:'🟠', title:'Righty Arrives!', text:'Orange critters only respond to a RIGHT-click. Try your right mouse button!'},
+    4: {ring:'⚡', title:'Speeding Up!', text:'Critters are quicker now and two can appear at once. Stay sharp!'},
+    5: {ring:'🔥', title:'Mouse Master Mode!', text:'Full speed ahead — all three types, fast and frequent. Good luck!'}
+  };
+
+  /* ---------------- Game state ---------------- */
+  const playArea = document.getElementById('playArea');
+  const scoreVal = document.getElementById('scoreVal');
+  const bestVal = document.getElementById('bestVal');
+  const levelVal = document.getElementById('levelVal');
+  const livesEl = document.getElementById('lives');
+  const levelBar = document.getElementById('levelBar');
+  const legendEl = document.getElementById('legend');
+
+  let state;
+  function freshState(){
+    return {
+      score:0, level:1, levelProgress:0, lives:3,
+      running:false, spawnTimer:null,
+      active:new Map(),
+      catches:0, misses:0, wrongs:0,
+      reactionTimes:[]
+    };
+  }
+  let best = 0;
+
+  const POINTS = { single:10, double:20, right:25 };
+
+  function renderLives(){
+    livesEl.textContent = '❤️'.repeat(Math.max(state.lives,0)) + '🖤'.repeat(3-Math.max(state.lives,0));
+  }
+  function renderLegend(){
+    const cfg = levelConfig(state.level);
+    const names = { single:'Click', double:'Double-click', right:'Right-click' };
+    legendEl.innerHTML = cfg.types.map(t=>
+      `<div class="legend-item"><span class="legend-dot" style="background:var(--${t})"></span>${names[t]}</div>`
+    ).join('');
+  }
+  function updateHud(){
+    scoreVal.textContent = state.score;
+    bestVal.textContent = best;
+    levelVal.textContent = state.level;
+    const cfg = levelConfig(state.level);
+    levelBar.style.width = Math.min(100,(state.levelProgress/cfg.goal)*100)+'%';
+    renderLives();
+    renderLegend();
+  }
+
+  function spawnParticles(x,y,color){
+    for(let i=0;i<10;i++){
+      const p = document.createElement('div');
+      p.className='particle';
+      p.style.background = color;
+      p.style.left = x+'px'; p.style.top = y+'px';
+      const angle = (Math.PI*2*i)/10;
+      const dist = 30+Math.random()*30;
+      const dx = Math.cos(angle)*dist, dy = Math.sin(angle)*dist;
+      p.animate([
+        { transform:'translate(0,0)', opacity:1 },
+        { transform:`translate(${dx}px, ${dy}px)`, opacity:0 }
+      ], { duration:450, easing:'ease-out' });
+      playArea.appendChild(p);
+      setTimeout(()=>p.remove(),460);
+    }
+  }
+  function floatScore(x,y,text,color){
+    const f = document.createElement('div');
+    f.className='floatScore';
+    f.textContent = text;
+    f.style.left = x+'px'; f.style.top = y+'px';
+    f.style.color = color;
+    playArea.appendChild(f);
+    setTimeout(()=>f.remove(),720);
+  }
+
+  function spawnCritter(){
+    if(!state.running) return;
+    const cfg = levelConfig(state.level);
+    if(state.active.size >= cfg.maxConcurrent) return;
+
+    const type = cfg.types[Math.floor(Math.random()*cfg.types.length)];
+    const size = cfg.size;
+    const rect = playArea.getBoundingClientRect();
+    const pad = 10;
+    const maxX = Math.max(rect.width - size - pad, pad);
+    const maxY = Math.max(rect.height - size - pad, pad);
+    const x = pad + Math.random()*maxX;
+    const y = pad + Math.random()*maxY;
+
+    const el = document.createElement('div');
+    el.className = 'critter ' + type;
+    el.style.width = el.style.height = size+'px';
+    el.style.left = x+'px'; el.style.top = y+'px';
+    el.style.fontSize = Math.round(size*0.42)+'px';
+    const emoji = CRITTER_EMOJI[type][Math.floor(Math.random()*CRITTER_EMOJI[type].length)];
+    el.textContent = emoji;
+
+    const badge = document.createElement('div');
+    badge.className='badge';
+    badge.textContent = type==='single'?'CLICK':type==='double'?'x2':'R-CLICK';
+    el.appendChild(badge);
+
+    const fuse = document.createElement('div');
+    fuse.className='fuse';
+    const fuseFill = document.createElement('div');
+    fuseFill.className='fuse-fill';
+    fuseFill.style.background = `var(--${type})`;
+    fuse.appendChild(fuseFill);
+    el.appendChild(fuse);
+
+    const id = Math.random().toString(36).slice(2);
+    const spawnedAt = performance.now();
+    el.addEventListener('contextmenu', e=>e.preventDefault());
+
+    let resolved = false;
+    let clickArmed = false; // for double-click hint pulse
+
+    function resolveHit(actionType){
+      if(resolved) return; resolved = true;
+      clearTimeout(missTimer);
+      const cx = x+size/2, cy = y+size/2;
+      if(actionType === type){
+        const pts = POINTS[type];
+        state.score += pts;
+        state.levelProgress += pts;
+        state.catches++;
+        state.reactionTimes.push(performance.now()-spawnedAt);
+        SND[type]();
+        spawnParticles(cx,cy, getComputedStyle(document.documentElement).getPropertyValue('--'+type));
+        floatScore(cx,cy-10, '+'+pts, getComputedStyle(document.documentElement).getPropertyValue('--'+type));
+        el.style.animation = 'pop-out .18s ease-in forwards';
+      } else {
+        state.wrongs++;
+        state.lives--;
+        SND.wrong();
+        el.style.animation = 'shake-die .3s ease-in-out';
+        floatScore(cx,cy-10, 'Oops!', '#ff8f9c');
+      }
+      updateHud();
+      checkLevelUp();
+      checkGameOver();
+      setTimeout(()=>{ el.remove(); state.active.delete(id); }, 260);
+    }
+
+    el.addEventListener('click', ()=>{
+      if(!state.running) return;
+      if(type === 'double'){
+        // hint pulse, wait for real dblclick
+        el.style.transform = 'scale(0.92)';
+        setTimeout(()=>{ if(!resolved) el.style.transform='scale(1)'; }, 120);
+        return;
+      }
+      resolveHit('single');
+    });
+    el.addEventListener('dblclick', ()=>{
+      if(!state.running) return;
+      resolveHit('double');
+    });
+    el.addEventListener('contextmenu', (e)=>{
+      e.preventDefault();
+      if(!state.running) return;
+      resolveHit('right');
+    });
+
+    const missTimer = setTimeout(()=>{
+      if(resolved) return; resolved = true;
+      state.misses++;
+      state.lives--;
+      SND.miss();
+      floatScore(x+size/2, y-4, 'Missed', '#9aa4c7');
+      el.style.animation = 'shake-die .3s ease-in-out';
+      updateHud();
+      checkGameOver();
+      setTimeout(()=>{ el.remove(); state.active.delete(id); }, 260);
+    }, cfg.lifetime);
+
+    fuseFill.animate([{width:'100%'},{width:'0%'}], { duration:cfg.lifetime, easing:'linear', fill:'forwards' });
+
+    playArea.appendChild(el);
+    state.active.set(id, el);
+  }
+
+  function scheduleSpawns(){
+    clearInterval(state.spawnTimer);
+    const cfg = levelConfig(state.level);
+    state.spawnTimer = setInterval(spawnCritter, cfg.spawnGap);
+  }
+
+  function checkLevelUp(){
+    const cfg = levelConfig(state.level);
+    if(state.levelProgress >= cfg.goal){
+      state.level++;
+      state.levelProgress = 0;
+      updateHud();
+      showLevelUp();
+    }
+  }
+
+  function checkGameOver(){
+    if(state.lives <= 0){
+      endGame();
+    }
+  }
+
+  /* ---------------- Overlays / flow ---------------- */
+  const startOverlay = document.getElementById('startOverlay');
+  const levelUpOverlay = document.getElementById('levelUpOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+
+  function showLevelUp(){
+    state.running = false;
+    clearInterval(state.spawnTimer);
+    SND.levelUp();
+    const info = LEVEL_INTRO[state.level] || {ring:'⭐', title:'Level '+state.level+'!', text:'Even faster critters incoming. Keep your eyes sharp!'};
+    document.getElementById('levelUpRing').textContent = info.ring;
+    document.getElementById('levelUpTitle').textContent = info.title;
+    document.getElementById('levelUpText').textContent = info.text;
+    levelUpOverlay.classList.remove('hidden');
+  }
+  document.getElementById('levelUpBtn').addEventListener('click', ()=>{
+    levelUpOverlay.classList.add('hidden');
+    state.running = true;
+    scheduleSpawns();
+  });
+
+  function endGame(){
+    state.running = false;
+    clearInterval(state.spawnTimer);
+    state.active.forEach(el=>el.remove());
+    state.active.clear();
+    SND.gameOver();
+    best = Math.max(best, state.score);
+    updateHud();
+
+    document.getElementById('goScore').textContent = state.score;
+    document.getElementById('goLevel').textContent = state.level;
+    const avgReact = state.reactionTimes.length
+      ? Math.round(state.reactionTimes.reduce((a,b)=>a+b,0)/state.reactionTimes.length)
+      : 0;
+    document.getElementById('goReact').textContent = avgReact + ' ms';
+    const totalTries = state.catches + state.misses + state.wrongs;
+    const acc = totalTries ? Math.round((state.catches/totalTries)*100) : 0;
+    document.getElementById('goAcc').textContent = acc + '%';
+    const msg = state.level >= 6
+      ? "Incredible reflexes — you're a certified Mouse Master! 🏆"
+      : state.level >= 3
+      ? "Great job! Your clicking speed and control are really improving!"
+      : "Nice try! Play again to sharpen your speed and accuracy.";
+    document.getElementById('goMessage').textContent = msg;
+    gameOverOverlay.classList.remove('hidden');
+  }
+
+  function startGame(){
+    initAudio();
+    SND.start();
+    state = freshState();
+    state.running = true;
+    updateHud();
+    scheduleSpawns();
+  }
+
+  document.getElementById('startBtn').addEventListener('click', ()=>{
+    startOverlay.classList.add('hidden');
+    startGame();
+  });
+  document.getElementById('retryBtn').addEventListener('click', ()=>{
+    gameOverOverlay.classList.add('hidden');
+    startGame();
+  });
+
+  // prevent context menu from leaking outside critters within play area
+  playArea.addEventListener('contextmenu', e=>e.preventDefault());
+
+  // initial HUD paint
+  state = freshState();
+  updateHud();
+})();
+</script>
+</body>
+</html>
